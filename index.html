@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KalimatJadiVideo</title>
+<meta name="claude:search" content="Pembuat video motion vertikal dari satu kalimat. Tulis ide, susun naskah per scene dengan AI dan pencarian web, pilih gaya, tambah suara dan musik, lalu rekam video dengan subtitle per kata untuk TikTok, Reels, dan Shorts.">
+<style>
+:root{--bg:#e0e4e8;--card:#fff;--ink:#141519;--mute:#666b75;--y:#ffe93b;--r:#c9361b}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:16px}
+h1{font-size:26px;margin:4px 0}h1 mark{background:var(--y);padding:0 6px;border-radius:6px}
+nav{display:flex;gap:6px;overflow-x:auto;margin:12px 0}
+button,select,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:12px;padding:9px 12px}
+textarea,input[type=text]{width:100%;box-sizing:border-box}
+nav button{white-space:nowrap;border-radius:99px}nav button.on,button.main{background:var(--ink);color:#fff}
+button:disabled{opacity:.45}
+section{display:none;background:var(--card);border:2px solid var(--ink);border-radius:16px;padding:14px}section.on{display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
+.sc{border-top:1px solid #ccc;padding:10px 0}.sc textarea,.sc input{margin-top:6px}
+.sc .e{width:64px}label{display:block;font-weight:700;margin-top:10px}
+small{color:var(--mute)}#msg{color:var(--r);font-weight:600;min-height:1.4em}
+canvas{width:100%;max-width:330px;display:block;margin:0 auto;border-radius:20px;border:4px solid var(--ink);background:#000}
+a{color:#1b3fd6}
+</style></head><body><main>
+<h1>1 kalimat <mark>jadi video</mark></h1>
+<nav id="nav"><button data-s="0" class="on">1 Ide</button><button data-s="1">2 Storyboard</button><button data-s="2">3 Suara &amp; musik</button><button data-s="3">4 Video</button><button data-s="4">5 Cuan</button></nav>
+<div id="msg" role="status"></div>
+
+<section class="on">
+<label for="idea">Idemu (1 kalimat)</label><textarea id="idea" rows="2">Kok gurita punya tiga jantung?</textarea>
+<div class="row" id="presets"></div>
+<div class="row"><button class="main" id="gen">✨ AI susun naskah + cari fakta</button></div>
+<small id="aiNote">AI memakai kuota Claude dari akun yang membuka halaman ini.</small>
+<label for="paste">Atau tempel naskah sendiri (1 baris = 1 scene)</label><textarea id="paste" rows="4"></textarea>
+<div class="row"><button id="usePaste">Pakai naskah ini</button></div>
+</section>
+
+<section>
+<label for="style">Gaya video</label>
+<select id="style"><option value="e">Explainer 2D</option><option value="m">Motion Desain (gelap)</option><option value="a">Iklan Afiliasi (pakai foto produk)</option></select>
+<label for="photo">Foto produk (untuk gaya afiliasi)</label><input type="file" id="photo" accept="image/*">
+<div id="scenes"><p><small>Belum ada scene. Mulai dari langkah 1.</small></p></div>
+<div class="row"><button id="add">+ Scene</button></div>
+<div id="sources"></div>
+</section>
+
+<section>
+<label for="voice">Suara narator (file audio)</label><input type="file" id="voice" accept="audio/*">
+<div class="row"><button id="rec">🎙️ Rekam suaraku</button><button id="listen">🔈 Dengar naskah (suara HP)</button></div>
+<small>Suara bawaan HP hanya untuk pratinjau, tidak ikut masuk ke file video.</small>
+<label for="mood">Musik latar (dibuat otomatis)</label>
+<select id="mood"><option value="s">Santai</option><option value="c">Ceria</option><option value="t">Tegang</option><option value="0">Tanpa musik</option></select>
+</section>
+
+<section>
+<canvas id="cv" width="720" height="1280"></canvas>
+<div class="row"><button id="play">▶ Pratinjau</button><button class="main" id="render">⏺ Buat file video</button><button id="stop">⏹ Stop</button></div>
+<div class="row"><button id="save" disabled>⬇ Unduh video</button></div>
+<small>Perekaman berjalan seukuran durasi video. Biarkan layar tetap menyala.</small>
+</section>
+
+<section>
+<label>Caption siap tempel</label><textarea id="cap" rows="7"></textarea>
+<div class="row"><button id="mk">Buat caption</button><button id="copy">Salin</button></div>
+<label for="kw">Kata kunci komentar</label><input type="text" id="kw" value="MAU">
+<label>Cek hitungan cuan (isi angkamu sendiri)</label>
+<div class="row">Video/bulan <input type="number" id="n" value="30" style="width:80px"></div>
+<div class="row">Rata-rata views <input type="number" id="v" value="500" style="width:100px"></div>
+<div class="row">Klik link (%) <input type="number" id="ctr" value="1" style="width:80px"></div>
+<div class="row">Beli (% dari klik) <input type="number" id="cr" value="2" style="width:80px"></div>
+<div class="row">Komisi per jual (Rp) <input type="number" id="km" value="10000" style="width:110px"></div>
+<p><b id="est"></b></p>
+<small>Ini simulasi, bukan janji hasil. Angka awal hanya contoh.</small>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t;
+let scenes=[],sources=[],photo=null,voiceBuf=null,AC=null,run=null,out=null,dl=null,ai=null;
+const secs=[...document.querySelectorAll('section')],tabs=[...$('nav').children];
+function go(i){secs.forEach((s,k)=>s.classList.toggle('on',k==i));tabs.forEach((b,k)=>b.classList.toggle('on',k==i));say('');if(i==3&&!run)draw(0)}
+tabs.forEach(b=>b.onclick=()=>go(+b.dataset.s));
+[['Jualan','Kenapa jualanmu sepi padahal produknya bagus?'],['Kuliner','Kenapa sambal terasi bikin nambah nasi?'],['Skincare','Kenapa sunscreen harus dipakai ulang?'],['Edukasi','Kok langit berwarna biru?']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>$('idea').value=t;$('presets').append(b)});
+function mkScene(text,head,emoji){return{text,head:head||text.split(' ').slice(0,4).join(' '),emoji:emoji||'💡'}}
+function list(){const box=$('scenes');box.textContent='';scenes.forEach((s,i)=>{const d=document.createElement('div');d.className='sc';d.innerHTML='<b></b> <button>Hapus</button><br><input class="e" type="text" aria-label="Ikon"><input type="text" aria-label="Judul"><textarea rows="3" aria-label="Narasi"></textarea>';
+d.querySelector('b').textContent='Scene '+(i+1);const[e,h]=d.querySelectorAll('input'),t=d.querySelector('textarea');e.value=s.emoji;h.value=s.head;t.value=s.text;
+e.oninput=()=>s.emoji=e.value;h.oninput=()=>s.head=h.value;t.oninput=()=>s.text=t.value;d.querySelector('button').onclick=()=>{scenes.splice(i,1);list()};box.append(d)});
+const src=$('sources');src.textContent='';if(sources.length){src.append('Sumber fakta (cek sebelum posting):');sources.forEach(x=>{if(!/^https?:/.test(x.url))return;const a=document.createElement('a');a.href=x.url;a.textContent=x.title||x.url;a.target='_blank';a.rel='noopener';const p=document.createElement('div');p.append(a);src.append(p)})}}
+$('add').onclick=()=>{scenes.push(mkScene('Tulis narasi di sini.'));list()};
+$('usePaste').onclick=()=>{const l=$('paste').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!l.length)return say('Tempel naskahnya dulu.');scenes=l.map(t=>mkScene(t));sources=[];list();go(1)};
+(async()=>{try{ai=window.claude?await claude.use('sample'):null;dl=window.claude?await claude.use('downloads'):null}catch(e){}
+if(!ai){$('aiNote').textContent='AI tidak tersedia di tampilan ini. Pakai "tempel naskah".';$('gen').disabled=true}})();
+$('gen').onclick=async()=>{const idea=$('idea').value.trim();if(!idea)return say('Tulis idemu dulu.');$('gen').disabled=true;say('AI sedang riset dan menulis… bisa sekitar 1 menit.');
+try{const r=await ai('Kamu penulis naskah video pendek vertikal berbahasa Indonesia santai. Cari fakta di web lalu buat 6 scene tentang ide ini: '+JSON.stringify(idea)+'. Scene 1 = hook, scene terakhir = ajakan komentar. Tiap narasi 8-18 kata, hanya fakta yang didukung sumber, tanpa klaim penghasilan atau khasiat berlebihan. Balas HANYA JSON: {"scenes":[{"head":"judul maks 5 kata","emoji":"1 emoji","text":"narasi"}]}',{webSearch:true});
+const j=JSON.parse(r.text.slice(r.text.indexOf('{'),r.text.lastIndexOf('}')+1));scenes=j.scenes.map(s=>mkScene(String(s.text),String(s.head),String(s.emoji)));sources=r.sources||[];list();go(1)}
+catch(e){say(e&&e.code=='rate_limited'?'Kuota AI sedang penuh. Coba lagi nanti.':'AI gagal menyusun naskah. Coba lagi atau tempel naskah sendiri.')}
+$('gen').disabled=false};
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{photo=im;draw(0)};im.src=r.result};r.readAsDataURL(f)};
+
+/* audio */
+const ac=()=>AC||(AC=new(window.AudioContext||window.webkitAudioContext)());
+async function setVoice(blob){try{voiceBuf=await ac().decodeAudioData(await blob.arrayBuffer());say('Suara masuk: '+voiceBuf.duration.toFixed(1)+' detik. Durasi scene mengikuti suara.')}catch(e){say('File audio tidak bisa dibaca.')}}
+$('voice').onchange=e=>e.target.files[0]&&setVoice(e.target.files[0]);
+let mr=null;
+$('rec').onclick=async()=>{if(mr){mr.stop();return}try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),ch=[];mr=new MediaRecorder(st);mr.ondataavailable=e=>ch.push(e.data);mr.onstop=()=>{st.getTracks().forEach(t=>t.stop());$('rec').textContent='🎙️ Rekam suaraku';setVoice(new Blob(ch,{type:mr.mimeType}));mr=null};mr.start();$('rec').textContent='⏹ Selesai rekam';say('Sedang merekam… baca naskahmu.')}catch(e){mr=null;say('Mikrofon tidak tersedia di sini. Rekam pakai aplikasi perekam, lalu unggah filenya.')}};
+$('listen').onclick=()=>{if(!window.speechSynthesis)return say('HP ini tidak punya suara bawaan di sini.');speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(scenes.map(s=>s.text).join(' '));u.lang='id-ID';speechSynthesis.speak(u)};
+function music(dest,dur){const m=$('mood').value;if(m=='0')return[];const a=ac(),cfg={s:[.6,[220,262,330,262]],c:[.3,[262,330,392,523]],t:[.45,[110,117,110,104]]}[m],g=a.createGain(),nodes=[];g.gain.value=voiceBuf?.05:.14;g.connect(dest);
+for(let i=0,t=a.currentTime+.05;i*cfg[0]<dur;i++){const o=a.createOscillator(),e=a.createGain(),s=t+i*cfg[0];o.type='triangle';o.frequency.value=cfg[1][i%4];e.gain.setValueAtTime(0,s);e.gain.linearRampToValueAtTime(1,s+.03);e.gain.exponentialRampToValueAtTime(.01,s+cfg[0]);o.connect(e);e.connect(g);o.start(s);o.stop(s+cfg[0]);nodes.push(o)}return nodes}
+
+/* gambar */
+const c=$('cv').getContext('2d');
+function timeline(){const n=scenes.map(s=>Math.max(1,s.text.split(/\s+/).filter(Boolean).length)),tot=n.reduce((a,b)=>a+b,0),dur=voiceBuf?voiceBuf.duration:scenes.reduce((a,s,i)=>a+Math.max(2.5,n[i]*.42),0);
+let t=0;return{dur,list:scenes.map((s,i)=>{const d=voiceBuf?dur*n[i]/tot:Math.max(2.5,n[i]*.42),o={...s,t0:t,d};t+=d;return o})}}
+function wrap(text,w){const out=[];let l='';for(const x of text.split(/\s+/)){const y=l?l+' '+x:x;if(c.measureText(y).width>w&&l){out.push(l);l=x}else l=y}if(l)out.push(l);return out}
+function box(x,y,w,h,r,f){c.fillStyle=f;c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h);c.fill()}
+function draw(t){const st=$('style').value,TL=timeline(),s=TL.list.find(x=>t<x.t0+x.d)||TL.list[TL.list.length-1];
+const dark=st=='m',ink=dark?'#fff':'#141519';const g=c.createLinearGradient(0,0,0,1280),col={e:['#8fd0f5','#f3e2b8'],m:['#141519','#232a55'],a:['#eef0f3','#cfd6df']}[st];g.addColorStop(0,col[0]);g.addColorStop(1,col[1]);c.fillStyle=g;c.fillRect(0,0,720,1280);
+c.textAlign='center';c.textBaseline='middle';
+if(!s){c.fillStyle=ink;c.font='700 40px system-ui';c.fillText('Susun naskah dulu',360,640);return}
+const i=TL.list.indexOf(s),p=Math.min(1,(t-s.t0)/s.d),pop=1-Math.pow(1-Math.min(1,(t-s.t0)/.45||0),3),k=t==0?1:pop;
+for(let j=0;j<7;j++){c.globalAlpha=.16;c.beginPath();c.arc((j*137+t*25)%800-40,230+j*150+Math.sin(t+j)*30,28+j*5,0,7);c.fillStyle=['#fff','#ffe93b','#ff6b4a'][(i+j)%3];c.fill()}c.globalAlpha=1;
+c.font='900 56px system-ui';c.fillStyle=ink;wrap(s.head,620).slice(0,3).forEach((l,j)=>c.fillText(l,360,130+j*66-(1-k)*40));
+c.save();c.translate(360,590+Math.sin(t*2)*12);c.scale((.5+.5*k)*(1+p*.06),(.5+.5*k)*(1+p*.06));
+if(st=='a'&&photo){const r=Math.min(500/photo.width,520/photo.height),w=photo.width*r,h=photo.height*r;box(-w/2-20,-h/2-20,w+40,h+40,30,'#fff');c.drawImage(photo,-w/2,-h/2,w,h)}
+else{c.beginPath();c.arc(0,0,210,0,7);c.fillStyle=dark?'#2f3870':'#fff';c.fill();c.lineWidth=8;c.strokeStyle='#141519';c.stroke();c.font='210px system-ui';c.fillStyle='#000';c.fillText(s.emoji,0,12)}c.restore();
+const w=s.text.split(/\s+/).filter(Boolean),cur=Math.min(w.length-1,Math.floor(p*w.length)),from=Math.floor(cur/4)*4,part=w.slice(from,from+4);
+c.font='800 46px system-ui';const lines=wrap(part.join(' '),620);let n=from;lines.forEach((l,j)=>{const ws=l.split(' '),sp=c.measureText(' ').width,W=c.measureText(l).width,y=960+j*78;box(360-W/2-18,y-36,W+36,72,16,'#141519');let x=360-W/2;c.textAlign='left';ws.forEach(q=>{const q2=c.measureText(q).width;if(n==cur){box(x-7,y-30,q2+14,60,10,'#ffe93b');c.fillStyle='#141519'}else c.fillStyle='#fff';c.fillText(q,x,y);x+=q2+sp;n++});c.textAlign='center'});
+if(st=='a'&&i==TL.list.length-1){box(110,1140,500,80,40,'#ffe93b');c.fillStyle='#141519';c.font='800 34px system-ui';c.fillText('Komen "'+$('kw').value+'"',360,1180)}
+box(0,1268,720*t/TL.dur,12,0,'#ffe93b')}
+$('style').onchange=()=>draw(0);
+
+function stop(){if(!run)return;const r=run;run=null;cancelAnimationFrame(r.raf);r.nodes.forEach(n=>{try{n.stop()}catch(e){}});if(r.rec&&r.rec.state!='inactive')r.rec.stop()}
+$('stop').onclick=()=>{if(run)run.cancel=true;stop()};
+async function start(record){if(!scenes.length)return say('Susun naskah dulu.');stop();const a=ac();await a.resume();const TL=timeline(),bus=a.createGain();bus.connect(a.destination);
+const r={nodes:[],raf:0,rec:null,cancel:false};
+if(record){if(!window.MediaRecorder||!$('cv').captureStream)return say('Browser ini tidak bisa merekam. Buka di Chrome atau Safari terbaru.');
+const dest=a.createMediaStreamDestination();bus.connect(dest);const stream=$('cv').captureStream(30);dest.stream.getAudioTracks().forEach(x=>stream.addTrack(x));
+const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x)),ch=[];
+try{r.rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:5e6}:{})}catch(e){return say('Perekaman tidak didukung di sini.')}
+r.rec.ondataavailable=e=>ch.push(e.data);r.rec.onstop=()=>{if(r.cancel)return say('Dibatalkan.');out=new Blob(ch,{type:r.rec.mimeType});$('save').disabled=false;say('Video jadi ('+(out.size/1e6).toFixed(1)+' MB). Tekan Unduh.')};$('save').disabled=true;r.rec.start()}
+run=r;if(voiceBuf){const v=a.createBufferSource();v.buffer=voiceBuf;v.connect(bus);v.start();r.nodes.push(v)}r.nodes.push(...music(bus,TL.dur));
+const t0=performance.now();say(record?'Merekam '+Math.ceil(TL.dur)+' detik…':'Pratinjau…');
+(function tick(){if(run!==r)return;const t=(performance.now()-t0)/1000;draw(Math.min(t,TL.dur));if(t<TL.dur)r.raf=requestAnimationFrame(tick);else{stop();if(!record)say('')}})()}
+$('play').onclick=()=>start(false);$('render').onclick=()=>start(true);
+$('save').onclick=async()=>{if(!out)return;const name='video-'+Date.now()+(out.type.includes('mp4')?'.mp4':'.webm');
+try{if(dl)await dl.save({filename:name,data:out});else{const a=document.createElement('a');a.href=URL.createObjectURL(out);a.download=name;a.click()}}catch(e){say('Unduhan ditolak atau gagal. Coba buka halaman ini di browser.')}};
+
+$('mk').onclick=()=>{$('cap').value=$('idea').value+'\n\n'+(scenes[0]?scenes[0].text:'')+'\n\nKomen "'+$('kw').value+'" kalau mau linknya 👇\n'+($('style').value=='a'?'(Konten berisi link afiliasi)\n':'')+'\n#fyp #reels #shorts #belajar'};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cap').value);say('Caption disalin.')}catch(e){$('cap').select();say('Tekan lama untuk menyalin.')}};
+function est(){const g=id=>Math.max(0,+$(id).value||0),j=g('n')*g('v')*g('ctr')/100*g('cr')/100;$('est').textContent='≈ '+j.toFixed(1)+' penjualan, Rp'+Math.round(j*g('km')).toLocaleString('id-ID')+' per bulan'}
+['n','v','ctr','cr','km'].forEach(id=>$(id).oninput=est);est();
+</script></body></html>
