@@ -15,7 +15,7 @@ button:disabled{opacity:.45}
 section{display:none;background:var(--card);border:2px solid var(--ink);border-radius:16px;padding:14px}section.on{display:block}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;align-items:center}
 label{display:block;font-weight:700;margin-top:10px}
-small{color:var(--mute)}#msg{color:var(--r);font-weight:600;min-height:1.2em}
+small{color:var(--mute)}#msg{position:fixed;left:10px;right:10px;bottom:10px;z-index:9;background:#141519;color:#fff;border-radius:12px;padding:10px 14px;font-weight:600}#msg:empty{display:none}main{padding-bottom:90px!important}#jadi{width:100%;max-width:310px;display:block;margin:10px auto;border-radius:14px;background:#000}#lapor{white-space:pre-wrap;font-size:12px;word-break:break-word}
 canvas#cv{width:100%;max-width:310px;display:block;margin:0 auto;border-radius:20px;border:4px solid var(--ink);background:#000}
 .sc{border:2px solid var(--ink);border-radius:14px;padding:10px;margin:10px 0}
 .sc canvas{width:108px;height:192px;border-radius:8px;float:left;margin:0 10px 6px 0;background:#000}
@@ -52,7 +52,9 @@ canvas#cv{width:100%;max-width:310px;display:block;margin:0 auto;border-radius:2
 <section>
 <canvas id="cv" width="720" height="1280"></canvas>
 <div class="row"><button id="play">▶ Pratinjau</button><button class="main" id="render">⏺ Rekam ulang</button><button id="stop">⏹ Stop</button></div>
-<div class="row"><button class="main" id="share" disabled>📤 Simpan / Bagikan video</button><button id="save" disabled>⬇ Unduh</button></div>
+<div class="row"><button class="main" id="share">📤 Simpan / Bagikan video</button><button id="save">⬇ Unduh</button></div>
+<video id="jadi" controls playsinline hidden></video>
+<div class="row"><button id="tes">🔊 Tes suara</button><button id="salinLapor">📋 Salin laporan</button></div><details><summary>🩺 Laporan pemeriksaan</summary><div id="lapor"></div></details>
 <small>Perekaman berjalan selama durasi video. Jangan kunci layar atau pindah aplikasi.</small>
 <h3>🖼️ Thumbnail (pilih satu)</h3><div id="thumbs"></div>
 <div class="row"><button id="lain">🔄 3 pilihan lain</button><button id="unduhThumb">📤 Simpan thumbnail</button></div>
@@ -321,31 +323,45 @@ for(const id of semua){if(dipilih.length==3)break;if(dipilih.some(d=>d%8==id%8||
 const teks=(proyek&&proyek.thumb&&proyek.thumb.length?proyek.thumb:[proyek?proyek.topik:'']);thumbs=dipilih.map((id,i)=>({id,teks:teks[i%teks.length]}));thumbs.forEach(x=>{pakai=pakai.filter(p=>p!=x.id);pakai.push(x.id)});simpan('thumbpakai',pakai);pilih=0;gambarThumb()}
 function gambarThumb(){const box_=$('thumbs');box_.textContent='';thumbs.forEach((x,i)=>{thumb(x.id,x.teks);const m=document.createElement('canvas');m.width=240;m.height=427;m.getContext('2d').drawImage($('cv'),0,0,240,427);m.className=i==pilih?'on':'';m.onclick=()=>{pilih=i;[...box_.children].forEach((e,k)=>e.classList.toggle('on',k==i));thumb(x.id,x.teks)};box_.append(m)});if(thumbs[pilih])thumb(thumbs[pilih].id,thumbs[pilih].teks)}
 $('lain').onclick=()=>{if(!scenes.length)return say('Belum ada video.');stop();baruThumb()};
-async function bagikan(blob,nama){try{const f=new File([blob],nama,{type:blob.type.split(';')[0]});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name=='AbortError')return}unduh(blob,nama)}
+async function bagikan(blob,nama){try{lapor('Bagikan: share '+!!navigator.share+', file '+!!(navigator.canShare&&navigator.canShare({files:[new File([blob],nama,{type:blob.type.split(';')[0]})]})));const f=new File([blob],nama,{type:blob.type.split(';')[0]});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e.name=='AbortError')return;lapor('Bagikan gagal: '+e.name+' '+e.message)}unduh(blob,nama);say('Mencoba mengunduh. Cek aplikasi File, folder Unduhan.')}
 function unduh(blob,nama){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nama;document.body.append(a);a.click();a.remove()}
 $('unduhThumb').onclick=()=>{const x=thumbs[pilih];if(!x)return say('Belum ada thumbnail.');stop();thumb(x.id,x.teks);$('cv').toBlob(b=>bagikan(b,'thumbnail-'+Date.now()+'.png'),'image/png')};
+
+/* ===== pemeriksaan ===== */
+function lapor(t){const e=$('lapor');e.textContent=(e.textContent+new Date().toLocaleTimeString('id-ID')+' '+t+'\n').slice(-3000)}
+window.addEventListener('error',e=>lapor('GALAT '+e.message+' (baris '+e.lineno+')'));
+window.addEventListener('unhandledrejection',e=>lapor('GALAT '+(e.reason&&e.reason.message||e.reason)));
+lapor('HP: '+navigator.userAgent);lapor('Rekam: '+(window.MediaRecorder?'bisa; '+['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm'].filter(x=>MediaRecorder.isTypeSupported(x)).join(' | '):'TIDAK ADA'));
+const puncakSuara=b=>{let m=0;for(let k=0;k<b.numberOfChannels;k++){const d=b.getChannelData(k);for(let i=0;i<d.length;i+=7)m=Math.max(m,Math.abs(d[i]))}return m};
+async function hidupkanAudio(){const a=ac();if(a.state!='running')await Promise.race([a.resume().catch(e=>lapor('resume gagal '+e.message)),new Promise(r=>setTimeout(r,1500))]);return a}
+async function periksaFile(blob){lapor('File: '+(blob.size/1e6).toFixed(2)+' MB, '+blob.type);try{const b=await ac().decodeAudioData(await blob.arrayBuffer());const p=puncakSuara(b);lapor('Suara di file: '+(p>.01?'ADA':'SENYAP')+' (puncak '+p.toFixed(3)+', '+b.duration.toFixed(1)+' dtk)');return p>.01}catch(e){lapor('Suara di file tidak bisa diperiksa: '+e.message);return null}}
+$('tes').onclick=async()=>{stop();siapAudio();const a=await hidupkanAudio(),o=a.createOscillator(),g=a.createGain();g.gain.value=.3;o.frequency.value=660;o.connect(g);g.connect(a.destination);o.start();o.stop(a.currentTime+.7);
+if(voiceBuf){const v=a.createBufferSource();v.buffer=voiceBuf;v.connect(a.destination);v.start(a.currentTime+.9,0,4)}lapor('Tes suara: audio '+a.state+', narator '+(voiceBuf?voiceBuf.duration.toFixed(1)+' dtk, puncak '+puncakSuara(voiceBuf).toFixed(3):'belum ada'));
+say(voiceBuf?'Harus terdengar bip lalu narator. Terdengar?':'Harus terdengar bip. Narator belum ada di studio.')};
+$('salinLapor').onclick=async()=>{try{await navigator.clipboard.writeText($('lapor').textContent);say('Laporan disalin. Tempel ke chat.')}catch(e){say('Buka "Laporan pemeriksaan", lalu screenshot.')}};
 
 /* ===== rekam ===== */
 function stop(){if(!run)return;const r=run;run=null;cancelAnimationFrame(r.raf);r.nodes.forEach(n=>{try{n.stop()}catch(e){}});if(r.rec&&r.rec.state!='inactive')r.rec.stop()}
 $('stop').onclick=()=>{if(run)run.cancel=true;stop()};
 function siapAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}ac().resume()}
 let kunciLayar=null;async function jagaLayar(){try{kunciLayar=await navigator.wakeLock.request('screen')}catch(e){}}
-async function start(record){if(!scenes.length)return say('Belum ada papan cerita.');if(record&&!voiceBuf)return say('Suara belum ada. Tekan "Setuju, buat videonya" di Papan.');if(record&&voiceKey!=$('suara').value+'|'+teksSuara())return say('Narasi atau suara berubah. Tekan "Setuju, buat videonya" di Papan.');stop();siapAudio();const a=ac();await a.resume();await muat();const TL=timeline(),bus=a.createGain();bus.connect(a.destination);
+async function start(record){if(!scenes.length)return say('Belum ada papan cerita.');if(record&&!voiceBuf)return say('Suara belum ada. Tekan "Setuju, buat videonya" di Papan.');if(record&&voiceKey!=$('suara').value+'|'+teksSuara())return say('Narasi atau suara berubah. Tekan "Setuju, buat videonya" di Papan.');stop();siapAudio();await muat();const a=await hidupkanAudio();lapor((record?'Mulai rekam':'Pratinjau')+': audio '+a.state+', narator '+(voiceBuf?voiceBuf.duration.toFixed(1)+' dtk puncak '+puncakSuara(voiceBuf).toFixed(3):'tidak ada'));if(a.state!='running')return say('Suara HP belum aktif. Tekan Rekam ulang sekali lagi.');const TL=timeline(),bus=a.createGain();bus.connect(a.destination);
 const r={nodes:[],raf:0,rec:null,cancel:false},cover=thumbs[pilih];
 if(record){if(!window.MediaRecorder||!$('cv').captureStream)return say('Browser ini tidak bisa merekam. Pakai Safari atau Chrome terbaru.');jagaLayar();
 const dest=a.createMediaStreamDestination();bus.connect(dest);const stream=$('cv').captureStream(30);dest.stream.getAudioTracks().forEach(x=>stream.addTrack(x));
 const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x)),ch=[];
 try{r.rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:5e6}:{})}catch(e){return say('Perekaman tidak didukung di sini.')}
-r.rec.ondataavailable=e=>ch.push(e.data);r.rec.onstop=()=>{if(r.cancel)return say('Dibatalkan.');out=new Blob(ch,{type:r.rec.mimeType});$('save').disabled=$('share').disabled=false;catatJadi();say('✅ Video jadi ('+(out.size/1e6).toFixed(1)+' MB). Tekan Simpan / Bagikan.')};$('save').disabled=$('share').disabled=true;out=null}
+r.rec.ondataavailable=e=>ch.push(e.data);r.rec.onerror=e=>lapor('Perekam galat: '+(e.error&&e.error.message||e.type));r.rec.onstop=async()=>{r.selesai=true;if(r.cancel)return say('Dibatalkan.');const blob=new Blob(ch,{type:r.rec.mimeType||type||'video/mp4'});if(blob.size<20000){lapor('Hasil rekaman kosong ('+blob.size+' byte)');return say('Rekaman kosong. Salin laporan dan kirim ke chat.')}out=blob;catatJadi();const v=$('jadi');if(v.src)URL.revokeObjectURL(v.src);v.src=URL.createObjectURL(out);v.hidden=false;say('✅ Video jadi ('+(out.size/1e6).toFixed(1)+' MB). Tekan Simpan / Bagikan.');if(await periksaFile(out)===false)say('⚠️ Video jadi tapi tanpa suara. Salin laporan dan kirim ke chat.')};out=null;$('jadi').hidden=true}
 const gambar=t=>{if(record&&cover&&t<.6)thumb(cover.id,cover.teks);else draw(t)};
 gambar(0);if(r.rec)r.rec.start();
 run=r;const v=voiceBuf&&a.createBufferSource();if(v){v.buffer=voiceBuf;v.connect(bus);v.start();r.nodes.push(v)}r.nodes.push(...music(bus,TL.dur));
 const t0=performance.now();say(record?'Merekam '+Math.ceil(TL.dur)+' detik… jangan kunci layar.':'Pratinjau…');
-(function tick(){if(run!==r)return;const t=(performance.now()-t0)/1000;gambar(Math.min(t,TL.dur));if(t<TL.dur)r.raf=requestAnimationFrame(tick);else{stop();if(!record)say('')}})()}
+(function tick(){if(run!==r)return;const t=(performance.now()-t0)/1000;try{gambar(Math.min(t,TL.dur))}catch(e){if(!r.galat){r.galat=1;lapor('Galat gambar di detik '+t.toFixed(1)+': '+e.message)}}if(t<TL.dur)r.raf=requestAnimationFrame(tick);else{stop();if(!record)say('');else setTimeout(()=>{if(!r.selesai){lapor('Perekam tidak pernah selesai');say('Perekam HP tidak selesai. Salin laporan dan kirim ke chat.')}},6000)}})()}
 $('play').onclick=()=>start(false);$('render').onclick=()=>start(true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run&&run.rec){run.cancel=true;stop();setTimeout(()=>say('Rekaman batal karena layar mati atau pindah aplikasi. Tekan Rekam ulang.'),300)}});
 const namaVideo=()=>'video-'+Date.now()+(out.type.includes('mp4')?'.mp4':'.webm');
-$('share').onclick=()=>out&&bagikan(out,namaVideo());$('save').onclick=()=>out&&unduh(out,namaVideo());
+const belum=()=>say(run&&run.rec?'Tunggu rekaman selesai dulu.':'Belum ada video tersimpan. Tekan Rekam ulang, tunggu sampai muncul Video jadi.');
+$('share').onclick=()=>out?bagikan(out,namaVideo()):belum();$('save').onclick=()=>out?unduh(out,namaVideo()):belum();
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('cap').value);say('Caption disalin.')}catch(e){$('cap').select();say('Tekan lama untuk menyalin.')}};
 $('cap').oninput=()=>{if(proyek){proyek.caption=$('cap').value;simpanProyek()}};
 
@@ -408,7 +424,7 @@ note('🧐 Editor Fakta memeriksa…');const checked=await sekali('cek',()=>ask(
 note('🎬 Sutradara mengarahkan…');const lembar=await sekali('arah',()=>ask(SUTRADARA+'\nNASKAH:\n'+checked));kerja('🎬 Sutradara',lembar);
 note('🎨 Seniman Storyboard menggambar…');const j=await sekali('papan',()=>askJson(SENIMAN+'\nFAKTA:\n'+facts+'\nNASKAH:\n'+checked+'\nLEMBAR SUTRADARA:\n'+lembar+'\nBalas JSON: {"ikon":"1 emoji yang mewakili video","scenes":[...]}'));
 const sc=arr(j.scenes,16).map(rapikan).filter(s=>s.text);if(sc.length<3)throw new Error('Papan cerita gagal dibuat. Coba sekali lagi.');
-scenes=sc;voiceBuf=null;voiceKey='';out=null;thumbs=[];$('share').disabled=$('save').disabled=true;
+scenes=sc;voiceBuf=null;voiceKey='';out=null;thumbs=[];$('jadi').hidden=true;$('cap').value='';$('thumbs').textContent='';
 proyek={topik,dur,gaya,facts,sources:src,ikon:str(j.ikon,8),scenes,nilai:null,caption:'',thumb:[]};simpanProyek();kerja('🎨 Seniman Storyboard',sc.map((s,i)=>(i+1)+'. '+TIPE[s.tipe]+': '+jelaskan(s)).join('\n'));
 simpan('hooks',ambil('hooks',[]).concat(sc[0].text).slice(-12));
 if(pakaiSeni()){note('🖌️ Ilustrator menggambar…');const mau=sc.filter(perluGambar).slice(0,6);try{const n=await ilustrasi(mau);simpanProyek();kerja('🖌️ Ilustrator ('+n+' dari '+mau.length+' gambar)',n<mau.length?'Gambar yang gagal memakai ikon sebagai cadangan.':'Semua gambar jadi.')}catch(e){kerja('🖌️ Ilustrator gagal, memakai ikon',galat(e))}}
@@ -426,7 +442,7 @@ let ingat=ambil('ingat',{k:'',v:{}});
 async function sekali(nama,fn){if(ingat.v[nama]!=null)return ingat.v[nama];const v=await fn();ingat.v[nama]=v;simpan('ingat',ingat);return v}
 async function menilai(){const j=await askJson('Kamu Analis Views, spesialis retensi yang jujur dan kritis. Nilai naskah video pendek ini 0-100 untuk: hook (3 detik pertama), alur (bikin bertahan), durasi (pas atau kepanjangan), komentar (memancing komentar). Jangan memuji berlebihan dan jangan menjanjikan jumlah views. Beri 2-3 saran perbaikan singkat dan konkret, sebutkan nomor baris dan contoh kalimat penggantinya.\nDURASI TARGET: '+proyek.dur+' detik\nHASIL VIDEO SEBELUMNYA: '+daftarHasil()+'\nNASKAH:\n'+scenes.map(s=>s.text).join('\n')+'\nBalas JSON: {"hook":0,"alur":0,"durasi":0,"komentar":0,"saran":[""]}');
 proyek.nilai={hook:num(j.hook,0),alur:num(j.alur,0),durasi:num(j.durasi,0),komentar:num(j.komentar,0),saran:arr(j.saran,3).map(x=>str(x,200))};simpanProyek()}
-async function caption(){const j=await askJson(AHLI.admin+'\nTulis juga 3 teks thumbnail berbeda, masing-masing maks 5 kata.\nNASKAH:\n'+scenes.map(s=>s.text).join('\n')+'\nBalas JSON: {"caption":"","thumb":["","",""]}');proyek.caption=str(j.caption,1200);proyek.thumb=arr(j.thumb,3).map(x=>str(x,44));simpanProyek()}
+async function caption(){const j=await askJson(AHLI.admin+'\nTulis juga 3 teks thumbnail berbeda, masing-masing maks 5 kata.\nNASKAH:\n'+scenes.map(s=>s.text).join('\n')+'\nBalas JSON: {"caption":"","thumb":["","",""]}');proyek.caption=str(j.caption,1200);proyek.thumb=arr(j.thumb,3).map(x=>str(x,44));$('cap').value=proyek.caption;simpanProyek()}
 function simpanProyek(){if(proyek){proyek.scenes=scenes.map(({t0,d,wt,...s})=>s);simpan('proyek',proyek)}}
 
 /* ===== papan cerita: tampilan ===== */
