@@ -327,6 +327,11 @@ async function bagikan(blob,nama){try{lapor('Bagikan: share '+!!navigator.share+
 function unduh(blob,nama){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nama;document.body.append(a);a.click();a.remove()}
 $('unduhThumb').onclick=()=>{const x=thumbs[pilih];if(!x)return say('Belum ada thumbnail.');stop();thumb(x.id,x.teks);$('cv').toBlob(b=>bagikan(b,'thumbnail-'+Date.now()+'.png'),'image/png')};
 
+/* ===== simpan suara narator di HP ===== */
+function laci(mode,fn){return new Promise((ok,no)=>{const q=indexedDB.open('sb2',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onerror=()=>no(q.error);q.onsuccess=()=>{const db=q.result,t=db.transaction('s',mode),r=fn(t.objectStore('s'));t.oncomplete=()=>{db.close();ok(r.result)};t.onerror=()=>{db.close();no(t.error)}}})}
+async function simpanSuara(buf,kunci){try{await laci('readwrite',o=>o.put({buf,kunci},'suara'))}catch(e){lapor('Suara tidak bisa disimpan: '+e.message)}}
+async function muatSuara(){try{const x=await laci('readonly',o=>o.get('suara'));if(!x||voiceBuf)return;const [suara]=x.kunci.split('|');$('suara').value=suara;if(x.kunci!=suara+'|'+teksSuara())return;voiceBuf=await ac().decodeAudioData(x.buf.slice(0));voiceKey=x.kunci;TLC=null;lapor('Suara narator dipulihkan: '+voiceBuf.duration.toFixed(1)+' dtk')}catch(e){lapor('Suara tersimpan tidak bisa dibaca: '+e.message)}}
+
 /* ===== pemeriksaan ===== */
 function lapor(t){const e=$('lapor');e.textContent=(e.textContent+new Date().toLocaleTimeString('id-ID')+' '+t+'\n').slice(-3000)}
 window.addEventListener('error',e=>lapor('GALAT '+e.message+' (baris '+e.lineno+')'));
@@ -341,22 +346,22 @@ say(voiceBuf?'Harus terdengar bip lalu narator. Terdengar?':'Harus terdengar bip
 $('salinLapor').onclick=async()=>{try{await navigator.clipboard.writeText($('lapor').textContent);say('Laporan disalin. Tempel ke chat.')}catch(e){say('Buka "Laporan pemeriksaan", lalu screenshot.')}};
 
 /* ===== rekam ===== */
-function stop(){if(!run)return;const r=run;run=null;cancelAnimationFrame(r.raf);r.nodes.forEach(n=>{try{n.stop()}catch(e){}});if(r.rec&&r.rec.state!='inactive')r.rec.stop()}
+function stop(){if(!run)return;const r=run;run=null;cancelAnimationFrame(r.raf);if(r.rec){lapor('Selesai: perekam '+r.rec.state+', '+r.potong.length+' potongan');try{if(r.rec.state!='inactive'){r.rec.requestData();r.rec.stop()}}catch(e){lapor('stop gagal: '+e.message)}setTimeout(()=>{if(!r.selesai){lapor('Perekam tidak melapor selesai, dirakit dari '+r.potong.length+' potongan');r.akhiri()}},4000)}setTimeout(()=>r.nodes.forEach(n=>{try{n.stop()}catch(e){}}),r.rec?300:0)}
 $('stop').onclick=()=>{if(run)run.cancel=true;stop()};
 function siapAudio(){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}ac().resume()}
 let kunciLayar=null;async function jagaLayar(){try{kunciLayar=await navigator.wakeLock.request('screen')}catch(e){}}
 async function start(record){if(!scenes.length)return say('Belum ada papan cerita.');if(record&&!voiceBuf)return say('Suara belum ada. Tekan "Setuju, buat videonya" di Papan.');if(record&&voiceKey!=$('suara').value+'|'+teksSuara())return say('Narasi atau suara berubah. Tekan "Setuju, buat videonya" di Papan.');stop();siapAudio();await muat();const a=await hidupkanAudio();lapor((record?'Mulai rekam':'Pratinjau')+': audio '+a.state+', narator '+(voiceBuf?voiceBuf.duration.toFixed(1)+' dtk puncak '+puncakSuara(voiceBuf).toFixed(3):'tidak ada'));if(a.state!='running')return say('Suara HP belum aktif. Tekan Rekam ulang sekali lagi.');const TL=timeline(),bus=a.createGain();bus.connect(a.destination);
-const r={nodes:[],raf:0,rec:null,cancel:false},cover=thumbs[pilih];
+const r={nodes:[],raf:0,rec:null,cancel:false,potong:[]},cover=thumbs[pilih];
 if(record){if(!window.MediaRecorder||!$('cv').captureStream)return say('Browser ini tidak bisa merekam. Pakai Safari atau Chrome terbaru.');jagaLayar();
 const dest=a.createMediaStreamDestination();bus.connect(dest);const stream=$('cv').captureStream(30);dest.stream.getAudioTracks().forEach(x=>stream.addTrack(x));
-const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x)),ch=[];
+const type=['video/mp4;codecs=avc1.42E01F,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find(x=>MediaRecorder.isTypeSupported(x)),ch=r.potong;
 try{r.rec=new MediaRecorder(stream,type?{mimeType:type,videoBitsPerSecond:5e6}:{})}catch(e){return say('Perekaman tidak didukung di sini.')}
-r.rec.ondataavailable=e=>ch.push(e.data);r.rec.onerror=e=>lapor('Perekam galat: '+(e.error&&e.error.message||e.type));r.rec.onstop=async()=>{r.selesai=true;if(r.cancel)return say('Dibatalkan.');const blob=new Blob(ch,{type:r.rec.mimeType||type||'video/mp4'});if(blob.size<20000){lapor('Hasil rekaman kosong ('+blob.size+' byte)');return say('Rekaman kosong. Salin laporan dan kirim ke chat.')}out=blob;catatJadi();const v=$('jadi');if(v.src)URL.revokeObjectURL(v.src);v.src=URL.createObjectURL(out);v.hidden=false;say('✅ Video jadi ('+(out.size/1e6).toFixed(1)+' MB). Tekan Simpan / Bagikan.');if(await periksaFile(out)===false)say('⚠️ Video jadi tapi tanpa suara. Salin laporan dan kirim ke chat.')};out=null;$('jadi').hidden=true}
+r.rec.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};r.rec.onerror=e=>lapor('Perekam galat: '+(e.error&&e.error.message||e.type));r.akhiri=r.rec.onstop=async()=>{if(r.selesai)return;r.selesai=true;if(r.cancel)return say('Dibatalkan.');const blob=new Blob(ch,{type:r.rec.mimeType||type||'video/mp4'});if(blob.size<20000){lapor('Hasil rekaman kosong ('+blob.size+' byte)');return say('Rekaman kosong. Salin laporan dan kirim ke chat.')}out=blob;catatJadi();const v=$('jadi');if(v.src)URL.revokeObjectURL(v.src);v.src=URL.createObjectURL(out);v.hidden=false;say('✅ Video jadi ('+(out.size/1e6).toFixed(1)+' MB). Tekan Simpan / Bagikan.');if(await periksaFile(out)===false)say('⚠️ Video jadi tapi tanpa suara. Salin laporan dan kirim ke chat.')};out=null;$('jadi').hidden=true}
 const gambar=t=>{if(record&&cover&&t<.6)thumb(cover.id,cover.teks);else draw(t)};
-gambar(0);if(r.rec)r.rec.start();
+gambar(0);if(r.rec)r.rec.start(1000);
 run=r;const v=voiceBuf&&a.createBufferSource();if(v){v.buffer=voiceBuf;v.connect(bus);v.start();r.nodes.push(v)}r.nodes.push(...music(bus,TL.dur));
 const t0=performance.now();say(record?'Merekam '+Math.ceil(TL.dur)+' detik… jangan kunci layar.':'Pratinjau…');
-(function tick(){if(run!==r)return;const t=(performance.now()-t0)/1000;try{gambar(Math.min(t,TL.dur))}catch(e){if(!r.galat){r.galat=1;lapor('Galat gambar di detik '+t.toFixed(1)+': '+e.message)}}if(t<TL.dur)r.raf=requestAnimationFrame(tick);else{stop();if(!record)say('');else setTimeout(()=>{if(!r.selesai){lapor('Perekam tidak pernah selesai');say('Perekam HP tidak selesai. Salin laporan dan kirim ke chat.')}},6000)}})()}
+(function tick(){if(run!==r)return;const t=(performance.now()-t0)/1000;try{gambar(Math.min(t,TL.dur))}catch(e){if(!r.galat){r.galat=1;lapor('Galat gambar di detik '+t.toFixed(1)+': '+e.message)}}if(t<TL.dur)r.raf=requestAnimationFrame(tick);else{stop();if(!record)say('');else say('Menyelesaikan video…')}})()}
 $('play').onclick=()=>start(false);$('render').onclick=()=>start(true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run&&run.rec){run.cancel=true;stop();setTimeout(()=>say('Rekaman batal karena layar mati atau pindah aplikasi. Tekan Rekam ulang.'),300)}});
 const namaVideo=()=>'video-'+Date.now()+(out.type.includes('mp4')?'.mp4':'.webm');
@@ -470,7 +475,7 @@ const teksSuara=()=>scenes.map(x=>/[.!?]$/.test(x.text.trim())?x.text.trim():x.t
 $('setuju').onclick=async()=>{if(sibuk||!scenes.length||!cekKunci())return;stop();siapAudio();kunciTombol(true);jagaLayar();
 try{const teks=teksSuara(),k=$('suara').value+'|'+teks;if(!voiceBuf||voiceKey!=k){say('🎙️ Narator mengisi suara… tunggu di halaman ini.');
 const a=await gem(['gemini-3.8-flash-lite-tts','gemini-3.8-flash-tts','gemini-3.1-flash-tts-preview'],{contents:[{role:'user',parts:[{text:teks}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$('suara').value}}}}});
-const data=(a.candidates?.[0]?.content?.parts||[]).find(p=>p.inlineData);if(!data)throw new Error('Suara tidak diterima dari Gemini. Coba lagi.');voiceBuf=await ac().decodeAudioData(await wav(data.inlineData.data).arrayBuffer());voiceKey=k}
+const data=(a.candidates?.[0]?.content?.parts||[]).find(p=>p.inlineData);if(!data)throw new Error('Suara tidak diterima dari Gemini. Coba lagi.');const mentah=await wav(data.inlineData.data).arrayBuffer();await simpanSuara(mentah.slice(0),k);voiceBuf=await ac().decodeAudioData(mentah);voiceKey=k}
 await muat();TLC=null;$('cap').value=proyek&&proyek.caption||'';go(2);baruThumb();await start(true)}
 catch(e){say(galat(e))}kunciTombol(false)};
 
@@ -488,5 +493,6 @@ if(i==1)papan();if(i==2&&!run){if(thumbs[pilih])thumb(thumbs[pilih].id,thumbs[pi
 tabs.forEach(b=>b.onclick=()=>go(+b.dataset.s));
 try{$('key').value=localStorage.getItem('gk')||''}catch(e){}$('kunci').open=!$('key').value;
 if(proyek&&Array.isArray(proyek.scenes)){scenes=proyek.scenes.map(x=>{const r=rapikan(x);if(x.lama)r.lama=x.lama;return r});muat().then(()=>{if(secs[1].classList.contains('on'))papan()});$('topic').value=proyek.topik||'';$('cap').value=proyek.caption||''}
+muatSuara();
 
 </script></body></html>
