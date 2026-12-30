@@ -228,7 +228,12 @@ maya:{nama:'Maya',siapa:'wanita',ciri:'wanita dewasa berkarier, rambut panjang, 
 const namaTokoh=t=>t.pemeran?PEMERAN[t.pemeran].nama:SIAPA[t.siapa];
 const sebutPemeran=teks=>Object.keys(PEMERAN).filter(k=>new RegExp('\\b'+PEMERAN[k].nama+'\\b','i').test(teks));
 const DAFTAR_PEMERAN='\nPEMERAN TETAP (isi "pemeran" pada tokoh): '+Object.entries(PEMERAN).map(([k,p])=>'"'+k+'" = '+p.ciri).join('; ')+'. Bila cerita punya lebih dari satu orang, pakai pemeran yang BERBEDA untuk tiap orang dan pertahankan orang yang sama di semua scene. Nama pemeran yang disebut naskah wajib dipakai. Untuk nama lain, pilih pemeran yang paling cocok lalu pakai terus. Anak, kakek, dan nenek tidak memakai "pemeran" (kosongkan).\n';
-function samakan(daftar,benih){const ingatan={};daftar.forEach(s=>s.tokoh.forEach(t=>{if(t.pemeran){t.tampil=PEMERAN[t.pemeran].tampil;return}t.tampil=ingatan[t.siapa]||(ingatan[t.siapa]=tampilan(t.tampil,t.siapa,benih))}))}
+/* pria/wanita dewasa SELALU memakai pemeran baru, walau AI atau naskah tidak menyebut namanya */
+function pilihPemeran(daftar){const dipakai=new Set(daftar.flatMap(s=>s.tokoh.map(t=>t.pemeran)).filter(Boolean)),tetap={};
+daftar.forEach(s=>{const diAdegan=new Set(s.tokoh.map(t=>t.pemeran).filter(Boolean));s.tokoh.forEach(t=>{if(t.pemeran||t.siapa!='pria'&&t.siapa!='wanita')return;
+const semua=Object.keys(PEMERAN).filter(k=>PEMERAN[k].siapa==t.siapa),urut=(tetap[t.siapa]||(tetap[t.siapa]=[]));
+let k=urut.find(x=>!diAdegan.has(x));if(!k){k=semua.find(x=>!diAdegan.has(x)&&!dipakai.has(x))||semua.find(x=>!diAdegan.has(x))||semua[0];urut.push(k)}t.pemeran=k;diAdegan.add(k)})})}
+function samakan(daftar,benih){pilihPemeran(daftar);const ingatan={};daftar.forEach(s=>s.tokoh.forEach(t=>{if(t.pemeran){t.tampil=PEMERAN[t.pemeran].tampil;return}t.tampil=ingatan[t.siapa]||(ingatan[t.siapa]=tampilan(t.tampil,t.siapa,benih))}))}
 function tampilPemeran(){const kotak=$('pemeran'),q=kotak.getContext('2d');c.save();c.fillStyle='#eef1f6';c.fillRect(0,0,720,1280);G.u=1;G.amp=0;G.beat=0;
 Object.values(PEMERAN).forEach((p,i)=>{const x=130+(i%3)*230,y=i<3?540:1100;person(x,y,{t:1.3,tampil:p.tampil,shirt:p.tampil.baju,woman:p.siapa=='wanita',ek:'senang',k:1});c.fillStyle='#141519';c.font='800 44px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(p.nama,x,y+55)});c.restore();q.drawImage($('cv'),0,0,720,1200,0,0,360,600)}
 const EKSPRESI=['senang','sedih','kaget','marah','takut','bingung','netral'],EFEK=['hujan','salju','api','hati','bintang','gelembung','daun','petir','asap','tanpa'],POSISI={kiri:235,tengah:360,kanan:485};
@@ -589,7 +594,7 @@ const minta=PELUKIS()+'\nNASKAH (sudah dibagi, buat tepat satu scene per nomor):
 const daftar=j=>{const d=Array.isArray(j)?j:j&&(j.scenes||Object.values(j).find(Array.isArray));return Array.isArray(d)?d.filter(x=>x&&typeof x=='object'):[]};
 let j=ingat.v.lukis;for(let coba=0;coba<2&&daftar(j).length<Math.ceil(bagian.length*.6);coba++){try{j=await askJson(minta)}catch(e){if(/^\d{3} /.test(e.message))throw e;lapor('Pelukis Naskah: '+e.message)}}
 const d=daftar(j),lengkap=d.length>=Math.ceil(bagian.length*.6);if(lengkap){ingat.v.lukis=j;simpan('ingat',ingat)}j=j&&!Array.isArray(j)?j:{};
-let kurang=0;const sc=bagian.map((b,i)=>{let x=d.find(y=>+y.no==i+1)||(d.every(y=>y.no==null)?d[i]:null);if(!x){kurang++;x={tipe:'cerita',head:b.text.split(/\s+/).slice(0,3).join(' ')}}
+let kurang=0;const sc=bagian.map((b,i)=>{let x=d.find(y=>+y.no==i+1)||(d.every(y=>y.no==null)?d[i]:null);if(!x){kurang++;x={tipe:'cerita',head:b.text.split(/\s+/).slice(0,3).join(' '),tokoh:[{siapa:/\b(dia|ia)?\s*(ibu|wanita|gadis|perempuan|istri)\b/i.test(b.text+' '+b.perintah)?'wanita':'pria',aksi:'bicara'}]}}
 const s=rapikan({...x,text:'-'});s.text=b.text;
 const disebut=sebutPemeran(b.text+' '+b.perintah).slice(0,3);if(disebut.length&&s.tipe=='cerita'){const lain=s.tokoh.filter(t=>!disebut.includes(t.pemeran));disebut.forEach(k=>{if(s.tokoh.some(t=>t.pemeran==k))return;const p=PEMERAN[k],i=lain.findIndex(t=>!t.pemeran&&t.siapa==p.siapa),dasar_=i>=0?lain.splice(i,1)[0]:{aksi:'bicara',aksi2:'',gerak:'diam',ekspresi:tebakEkspresi(b.text),posisi:'tengah'};lain.unshift({...dasar_,pemeran:k,siapa:p.siapa,tampil:p.tampil})});
 s.tokoh=lain.slice(0,3)}if(!s.head)s.head=b.text.split(/\s+/).slice(0,3).join(' ');
