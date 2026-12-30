@@ -33,6 +33,10 @@ canvas#cv{width:100%;max-width:310px;display:block;margin:0 auto;border-radius:2
 <details id="kunci"><summary><b>🔑 Kunci API Gemini</b></summary><input type="password" id="key" autocomplete="off" aria-label="Kunci API Gemini"><small>Disimpan hanya di HP ini. Jangan kirim ke siapa pun.</small></details>
 <label for="topic">💡 Idemu (topik video)</label><textarea id="topic" rows="3" placeholder="Contoh: Kenapa langit berwarna biru?"></textarea>
 <div class="row"><button id="minta">🗓️ Belum ada ide? Tanya Perencana Konten</button></div><div id="ideas"></div>
+<label for="naskah">📝 Naskah saya (opsional)</label><textarea id="naskah" rows="7" placeholder="Tempel naskahmu di sini. Kata-katanya tidak akan diubah.&#10;Arahan gambar taruh dalam kurung, contoh:&#10;(malam, di puncak gunung, hujan) Dua pendaki itu kehilangan jejak."></textarea>
+<small>Teks dalam kurung ( ) atau [ ] tidak dibacakan, hanya dipakai untuk gambar.</small>
+<div class="row"><button class="go" id="gambarNaskah">🖋️ Gambar naskahku</button></div>
+<small>Pengaturan di bawah: <b>Durasi</b> dan <b>Gaya bahasa</b> hanya untuk tim. Suara, musik, dan Ilustrator berlaku untuk keduanya.</small>
 <label for="durasi">Durasi</label>
 <div class="row"><select id="durasi"><option value="30">30 detik</option><option value="60">60 detik</option><option value="90">90 detik</option><option value="0">Isi sendiri</option></select><input type="number" id="detik" min="15" max="120" value="45" style="width:90px;display:none" aria-label="Detik"></div>
 <label for="gaya">Gaya bahasa narator</label><select id="gaya" class="full"><option>Santai seperti ngobrol</option><option>Bercerita seperti dongeng</option><option>Semangat dan cepat</option><option>Formal seperti dokumenter</option><option>Sederhana untuk anak-anak</option></select>
@@ -160,7 +164,7 @@ async function gem(models,body){let last;for(const m of models){const r=await fe
 const TEXT=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.8-flash'];
 const words=j=>(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('');
 async function ask(prompt){return words(await gem(TEXT,{contents:[{parts:[{text:prompt}]}]}))}
-const parse=t=>JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1));
+const parse=t=>{try{return JSON.parse(t.trim())}catch(e){return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}};
 function wav(b64){const bin=atob(b64),n=bin.length,head=bin.slice(0,4)=='RIFF'?0:44,u=new Uint8Array(n+head);for(let i=0;i<n;i++)u[head+i]=bin.charCodeAt(i);if(head){const v=new DataView(u.buffer),w=(o,x)=>{for(let i=0;i<4;i++)u[o+i]=x.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,24000,true);v.setUint32(28,48000,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n,true)}return new Blob([u],{type:'audio/wav'})}
 
 const back=x=>1+2.7*Math.pow(x-1,3)+1.7*Math.pow(x-1,2);
@@ -400,7 +404,7 @@ function galat(e){const m=String(e&&e.message||e);return m.startsWith('429')?'Ja
 async function askJson(prompt){let last;for(let i=0;i<2;i++){const t=words(await gem(TEXT,{contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}}));try{return parse(t)}catch(e){last=e}}throw new Error('Jawaban AI tidak terbaca. Coba sekali lagi.')}
 function cekKunci(){const k=$('key').value.trim();if(!k){$('kunci').open=true;say('Tempel kunci API dulu (bagian 🔑).');return false}try{localStorage.setItem('gk',k)}catch(e){}return true}
 function daftarHasil(){const d=hasil.filter(h=>h.views!=null).sort((a,b)=>b.views-a.views);return d.length?d.slice(0,4).concat(d.slice(4).slice(-3)).map(h=>h.judul+' = '+h.views+' views').join('; '):'belum ada'}
-function kunciTombol(v){sibuk=v;['team','setuju','minta'].forEach(id=>$(id).disabled=v)}
+function kunciTombol(v){sibuk=v;['team','setuju','minta','gambarNaskah'].forEach(id=>$(id).disabled=v)}
 $('minta').onclick=async()=>{if(sibuk||!cekKunci())return;kunciTombol(true);const b=$('ideas');b.textContent='🗓️ Perencana Konten sedang berpikir…';
 try{const j=await askJson('Kamu Perencana Konten, spesialis strategi konten edukasi berbahasa Indonesia. Cari sudut yang segar dan bikin penasaran, bukan topik yang itu-itu saja, dan jelaskan alasan berdasarkan hasil yang ada. Beri 5 ide dari bidang berbeda. Minimal 2 di antaranya bagian dari seri (misalnya seri "Fakta Tubuh Manusia" bagian 2). Lanjutkan seri yang sudah berjalan bila ada. Jangan mengulang topik yang sudah dibuat. Belajar dari hasil views.\nSUDAH DIBUAT: '+(hasil.map(h=>h.judul).slice(-40).join('; ')||'belum ada')+'\nHASIL VIEWS: '+daftarHasil()+'\nBalas JSON: {"ide":[{"topik":"pertanyaan atau judul topik","seri":"nama seri atau kosong","bagian":0,"alasan":"maks 12 kata"}]}');
 b.textContent='';arr(j.ide,5).forEach(x=>{const e=document.createElement('button');e.className='ide';const judul=str(x.topik,140)+(x.seri?' ('+str(x.seri,40)+' #'+(+x.bagian||1)+')':'');e.textContent=judul+' · '+str(x.alasan,90);e.onclick=()=>{$('topic').value=judul;b.textContent=''};b.append(e)})}
@@ -454,8 +458,12 @@ note('🎯 Ahli Hook menguji 5 pembuka…');const h=await sekali('hook',()=>askJ
 const tajam=arr(h.naskah,16).map(x=>str(x,400)).join('\n')||draft;kerja('🎯 Ahli Hook',arr(h.hooks,5).map(x=>num(x.skor,0)+'/100 '+str(x.teks,200)).join('\n')+'\n\nDipakai: '+tajam.split('\n')[0]);
 note('🧐 Editor Fakta memeriksa…');const checked=await sekali('cek',()=>ask(AHLI.cek+'\nJumlah baris dan baris pembuka dipertahankan.\nFAKTA:\n'+facts+'\nNASKAH:\n'+tajam));kerja('🧐 Editor Fakta',checked);
 note('🎬 Sutradara mengarahkan…');const lembar=await sekali('arah',()=>ask(SUTRADARA+'\nNASKAH:\n'+checked));kerja('🎬 Sutradara',lembar);
-note('🎨 Seniman Storyboard menggambar…');const j=await sekali('papan',()=>askJson(SENIMAN+'\nFAKTA:\n'+facts+'\nNASKAH:\n'+checked+'\nLEMBAR SUTRADARA:\n'+lembar+'\nBalas JSON: {"ikon":"1 emoji yang mewakili video","scenes":[...]}'));
-const sc=arr(j.scenes,16).map(rapikan).filter(s=>s.text);samakan(sc,topik);if(sc.length<3)throw new Error('Papan cerita gagal dibuat. Coba sekali lagi.');
+note('🎨 Seniman Storyboard menggambar…');const baris=checked.split('\n').map(x=>x.replace(/^\s*(?:\d+[.)]|[-*•])\s*/,'').replace(/[*"]/g,'').trim()).filter(x=>x.split(/\s+/).length>2);
+let j=ingat.v.papan,sc=susunPapan(j,baris);
+for(let coba=0;coba<2&&sc.length<3;coba++){try{j=await askJson(SENIMAN+'\nFAKTA:\n'+facts+'\nNASKAH:\n'+checked+'\nLEMBAR SUTRADARA:\n'+lembar+'\nWAJIB: satu scene untuk SETIAP baris naskah ('+baris.length+' scene), narasi ditaruh di field "text" (bukan nama lain).\nBalas JSON: {"ikon":"1 emoji yang mewakili video","scenes":[{"text":"","head":"","tipe":""}]}');sc=susunPapan(j,baris);if(sc.length<3)lapor('Jawaban storyboard tidak lengkap: '+JSON.stringify(j).slice(0,300))}catch(e){if(/^\d{3} /.test(e.message))throw e;lapor('Storyboard: '+e.message)}}
+if(sc.length>=3){ingat.v.papan=j;simpan('ingat',ingat)}
+else{sc=susunPapan({scenes:baris.map((t,i)=>({text:t,head:t.split(/\s+/).slice(0,3).join(' '),tipe:i%2?'zoom':'cerita',tempat:['taman','rumah','kota','kelas'][i%4],tokoh:[{siapa:['anak','wanita','pria'][i%3],aksi:['pikir','bicara','tunjuk','senang'][i%4]}],cam:i%5}))},baris);note('⚠️ Seniman Storyboard gagal menjawab dengan benar. Dibuat papan cadangan sederhana: cek dan tekan Gambar ulang bila perlu.')}
+j=j||{};samakan(sc,topik);if(sc.length<3)throw new Error('Naskahnya terlalu pendek. Coba tulis ide yang lebih jelas.');
 scenes=sc;voiceBuf=null;voiceKey='';out=null;thumbs=[];$('jadi').hidden=true;$('cap').value='';$('thumbs').textContent='';
 proyek={topik,dur,gaya,facts,sources:src,ikon:str(j.ikon,8),scenes,nilai:null,caption:'',thumb:[]};simpanProyek();kerja('🎨 Seniman Storyboard',sc.map((s,i)=>(i+1)+'. '+TIPE[s.tipe]+': '+jelaskan(s)).join('\n'));
 simpan('hooks',ambil('hooks',[]).concat(sc[0].text).slice(-12));
@@ -480,6 +488,9 @@ const perluGambar=s=>s.tipe=='zoom'||s.tipe=='cerita';
 const adaGambar=s=>s.tipe=='cerita'?!!s.bg:!!s.svg;
 /* hasil tiap karyawan disimpan, jadi kalau kuota habis di tengah jalan tidak mengulang dari nol */
 let ingat=ambil('ingat',{k:'',v:{}});
+/* terima berbagai bentuk jawaban AI; narasi yang hilang diambil dari naskah */
+function susunPapan(j,baris){if(!j)return[];let d=Array.isArray(j)?j:j.scenes||j.adegan||j.papan||j.storyboard||Object.values(j).find(Array.isArray)||[];if(!Array.isArray(d))d=Object.values(d);
+return d.slice(0,16).map((x,i)=>{if(!x||typeof x!='object')return null;return rapikan({...x,text:x.text||x.narasi||x.teks||x.naskah||x.narration||baris[i]||'',head:x.head||x.judul||''})}).filter(s=>s&&s.text)}
 async function sekali(nama,fn){if(ingat.v[nama]!=null)return ingat.v[nama];const v=await fn();ingat.v[nama]=v;simpan('ingat',ingat);return v}
 async function menilai(){const j=await askJson('Kamu Analis Views, spesialis retensi yang jujur dan kritis. Nilai naskah video pendek ini 0-100 untuk: hook (3 detik pertama), alur (bikin bertahan), durasi (pas atau kepanjangan), komentar (memancing komentar). Jangan memuji berlebihan dan jangan menjanjikan jumlah views. Beri 2-3 saran perbaikan singkat dan konkret, sebutkan nomor baris dan contoh kalimat penggantinya.\nDURASI TARGET: '+proyek.dur+' detik\nHASIL VIDEO SEBELUMNYA: '+daftarHasil()+'\nNASKAH:\n'+scenes.map(s=>s.text).join('\n')+'\nBalas JSON: {"hook":0,"alur":0,"durasi":0,"komentar":0,"saran":[""]}');
 proyek.nilai={hook:num(j.hook,0),alur:num(j.alur,0),durasi:num(j.durasi,0),komentar:num(j.komentar,0),saran:arr(j.saran,3).map(x=>str(x,200))};simpanProyek()}
@@ -524,13 +535,53 @@ hasil.slice().reverse().forEach(h=>{const d=el('div',null,'sc'),i=el('input'),x=
 i.onchange=()=>{h.views=i.value===''?null:Math.max(0,Math.round(+i.value));simpan('hasil',hasil);say('Tersimpan.')};x.setAttribute('aria-label','Hapus');x.onclick=()=>{if(!confirm('Hapus catatan ini?'))return;hasil.splice(hasil.indexOf(h),1);simpan('hasil',hasil);tampilHasil()};row.append(i,x);d.append(el('b',h.judul),el('div',h.tgl||''),row);b.append(d)})}
 $('tambah').onclick=()=>{const j=$('judulBaru').value.trim();if(!j)return;hasil.push({judul:j,views:null,tgl:new Date().toLocaleDateString('id-ID')});simpan('hasil',hasil);$('judulBaru').value='';tampilHasil()};
 
+/* ===== Pelukis Naskah: naskah milik pemilik, kata-katanya tidak diubah ===== */
+function bacaNaskah(teks){const baris=String(teks).split(/\r?\n/).map(x=>x.replace(/\*\*|__/g,'').replace(/^\s*(?:#+|[-•*])\s+/,'').trim()).filter(Boolean);
+const NAR=/^(?:narasi|narator|voice ?over|vo|dialog)\s*(?:\([^)]*\))?\s*:\s*/i,PER=/^(?:visual|gambar|adegan|latar|kamera|efek|suasana|ilustrasi|musik|sfx|suara latar)\s*:\s*/i,JUDUL=/^judul\s*:\s*/i,KEPALA=/^(?:scene|adegan|babak|bagian)\s*\d+\s*(?:\([^)]*\))?\s*[:.\-–—]?\s*/i;
+const pakaiLabel=baris.some(x=>NAR.test(x.replace(KEPALA,'')));const hasilnya=[];let perintah=[],judul='',lanjutan=false;
+for(let x of baris){if(JUDUL.test(x)){judul=x.replace(JUDUL,'');continue}
+const kepala=KEPALA.test(x);if(kepala){x=x.replace(KEPALA,'').trim();lanjutan=false;if(!x)continue;if(pakaiLabel&&!NAR.test(x)){perintah.push(x);continue}}
+const berkurung=/^[\[(]/.test(x);x=x.replace(/\[([^\]]*)\]|\(([^)]*)\)/g,(m,a,b)=>{perintah.push(a||b);return' '}).replace(/\s+/g,' ').trim();if(!x)continue;
+if(PER.test(x)){perintah.push(x.replace(PER,''));lanjutan=false;continue}
+if(NAR.test(x)){x=x.replace(NAR,'');lanjutan=true;if(!x)continue}else if(pakaiLabel&&!lanjutan&&!berkurung){perintah.push(x);continue}
+if(/^["“].*["”]$/.test(x))x=x.slice(1,-1).trim();
+const kalimat=x.match(/[^.!?…]+(?:[.!?…]+["”']?(?=\s|$)|$)|[^.!?…]*[.!?…]+/g)||[x],potong=[];let simpanan='';
+kalimat.forEach(k=>{simpanan=(simpanan+k).replace(/^\s+/,'');if(simpanan.trim().split(/\s+/).length>=4&&!/\d[.,]$/.test(simpanan.trim())){potong.push(simpanan.trim());simpanan=''}});
+if(simpanan.trim()){if(potong.length)potong[potong.length-1]+=' '+simpanan.trim();else potong.push(simpanan.trim())}
+potong.forEach(k=>{while(k.length>220){let i=k.lastIndexOf(', ',220);if(i<60)i=k.lastIndexOf(' ',220);if(i<1)break;hasilnya.push({text:k.slice(0,i+1).trim(),perintah:perintah.join('. ')});perintah=[];k=k.slice(i+1).trim()}if(k){hasilnya.push({text:k,perintah:perintah.join('. ')});perintah=[]}})}
+if(perintah.length&&hasilnya.length){const h=hasilnya[hasilnya.length-1];h.perintah=[h.perintah,...perintah].filter(Boolean).join('. ')}
+return{judul,bagian:hasilnya}}
+const PELUKIS=()=>'Kamu Pelukis Naskah, spesialis memvisualkan naskah milik orang lain dengan setia. Naskah dan perintah pemilik adalah hukum: gambarkan persis siapa, di mana, kapan, berbuat apa, benda apa, dan suasana yang tertulis. Jangan menambah cerita, jangan mengganti tokoh atau tempat, jangan mengubah kata narasi. Baca SELURUH naskah dulu supaya tokoh, pakaian, dan tempat konsisten dari awal sampai akhir. Kata ganti (dia, mereka) harus digambar sebagai tokoh yang dimaksud.\nPilihan gambar yang tersedia: '+SENIMAN.slice(SENIMAN.indexOf('Tipe:'))+'\nATURAN UTAMA (mengalahkan aturan di atas bila bertentangan): ikuti naskah. Untuk cerita gunakan tipe "cerita" di sebagian besar bagian; tipe lain hanya bila narasinya memang berisi urutan, perbandingan, angka, atau benda yang perlu diperbesar. Angka hanya dari naskah. PERINTAH di bawah tiap bagian wajib dituruti dan dimasukkan ke "suasana" dan "gambar". Jawab dalam bahasa Indonesia.';
+async function lukisNaskah(){if(sibuk||!cekKunci())return;const naskah=$('naskah').value.trim();if(!naskah)return say('Tulis atau tempel naskahmu di kolom Naskah saya.');
+const{judul,bagian}=bacaNaskah(naskah);if(!bagian.length)return say('Tidak ada kalimat narasi yang bisa dibaca.');
+if(bagian.length>30)return say('Naskah terlalu panjang ('+bagian.length+' adegan, maksimal 30). Bagi jadi dua video.');
+stop();siapAudio();kunciTombol(true);$('log').textContent='';say('');
+try{note('🖋️ Pelukis Naskah membaca naskahmu ('+bagian.length+' adegan)…');const kunci='naskah|'+naskah;if(ingat.k!=kunci)ingat={k:kunci,v:{}};
+const minta=PELUKIS()+'\nNASKAH (sudah dibagi, buat tepat satu scene per nomor):\n'+bagian.map((b,i)=>(i+1)+'. '+b.text+(b.perintah?'\n   PERINTAH: '+b.perintah:'')).join('\n')+'\nBalas JSON: {"ikon":"1 emoji","caption":"caption TikTok sesuai naskah, ajakan komentar, 5 hashtag","thumb":["maks 5 kata","",""],"scenes":[{"no":1,"tipe":"","head":""}]}. Tidak perlu menulis ulang narasi.';
+const daftar=j=>{const d=Array.isArray(j)?j:j&&(j.scenes||Object.values(j).find(Array.isArray));return Array.isArray(d)?d.filter(x=>x&&typeof x=='object'):[]};
+let j=ingat.v.lukis;for(let coba=0;coba<2&&daftar(j).length<Math.ceil(bagian.length*.6);coba++){try{j=await askJson(minta)}catch(e){if(/^\d{3} /.test(e.message))throw e;lapor('Pelukis Naskah: '+e.message)}}
+const d=daftar(j),lengkap=d.length>=Math.ceil(bagian.length*.6);if(lengkap){ingat.v.lukis=j;simpan('ingat',ingat)}j=j&&!Array.isArray(j)?j:{};
+let kurang=0;const sc=bagian.map((b,i)=>{let x=d.find(y=>+y.no==i+1)||(d.every(y=>y.no==null)?d[i]:null);if(!x){kurang++;x={tipe:'cerita',head:b.text.split(/\s+/).slice(0,3).join(' ')}}
+const s=rapikan({...x,text:'-'});s.text=b.text;if(!s.head)s.head=b.text.split(/\s+/).slice(0,3).join(' ');
+if(!x.efek)s.efek=tebakEfek(b.text);const asal=b.perintah?b.perintah+'. ':'';
+if(s.tipe=='cerita'){s.suasana=(asal+(s.suasana||b.text)).slice(0,300);s.gambar=(asal+(s.gambar||b.text)).slice(0,300)}else if(s.tipe=='zoom')s.gambar=(asal+(s.gambar||b.text)).slice(0,300);return s});
+const diam=bagian.map(b=>b.perintah).filter(Boolean);const nama=judul||bagian[0].text.slice(0,60);samakan(sc,nama);
+scenes=sc;voiceBuf=null;voiceKey='';out=null;thumbs=[];$('jadi').hidden=true;$('thumbs').textContent='';
+proyek={topik:nama,dur:Math.round(sc.reduce((n,s)=>n+s.text.split(/\s+/).length,0)/2.2),gaya:$('gaya').value,facts:naskah,naskahSendiri:true,sources:[],ikon:str(j.ikon,8),scenes,nilai:null,caption:str(j.caption,1200),thumb:arr(j.thumb,3).map(x=>str(x,44))};$('cap').value=proyek.caption;simpanProyek();
+kerja('🖋️ Pelukis Naskah',(diam.length?'TIDAK DIBACAKAN (dipakai sebagai arahan gambar):\n'+diam.join('\n')+'\n\n':'')+(kurang?'⚠️ '+kurang+' adegan memakai gambar cadangan. Cek dan tekan Gambar ulang.\n':'')+sc.map((s,i)=>(i+1)+'. "'+s.text+'"\n   '+TIPE[s.tipe]+': '+jelaskan(s)).join('\n'));
+if(pakaiSeni()){note('🖌️ Ilustrator menggambar sesuai arahan Pelukis Naskah…');const mau=sc.filter(perluGambar);try{const n=await ilustrasi(mau);simpanProyek();kerja('🖌️ Ilustrator ('+n+' dari '+mau.length+' gambar)',n<mau.length?'Yang belum jadi bisa disusul lewat tombol Lengkapi gambar di Papan.':'Semua gambar jadi.')}catch(e){kerja('🖌️ Ilustrator gagal, memakai latar bawaan',galat(e))}}
+note('👉 Cek papan cerita, lalu setujui.');ingat={k:'',v:{}};simpan('ingat',ingat);await muat();go(1)}
+catch(e){note('⚠️ Berhenti: '+galat(e));say(galat(e))}kunciTombol(false)}
+$('gambarNaskah').onclick=lukisNaskah;
+$('naskah').value=ambil('naskah','');$('naskah').oninput=()=>simpan('naskah',$('naskah').value);
+
 /* ===== mulai ===== */
 const secs=[...document.querySelectorAll('section')],tabs=[...$('nav').children];
 function go(i){if(run&&run.rec&&i!=2)return say('Tunggu rekaman selesai, atau tekan Stop.');if(run&&!run.rec)stop();secs.forEach((s,k)=>s.classList.toggle('on',k==i));tabs.forEach(b=>b.classList.toggle('on',+b.dataset.s==i));say('');
 if(i==1)papan();if(i==2&&!run){if(thumbs[pilih])thumb(thumbs[pilih].id,thumbs[pilih].teks);else draw(0)}if(i==3)tampilHasil();scrollTo(0,0)}
 tabs.forEach(b=>b.onclick=()=>go(+b.dataset.s));
 try{$('key').value=localStorage.getItem('gk')||''}catch(e){}$('kunci').open=!$('key').value;
-if(proyek&&Array.isArray(proyek.scenes)){scenes=proyek.scenes.map(x=>{const r=rapikan(x);if(x.lama)r.lama=x.lama;return r});samakan(scenes,proyek.topik||'');muat().then(()=>{if(secs[1].classList.contains('on'))papan()});$('topic').value=proyek.topik||'';$('cap').value=proyek.caption||''}
+if(proyek&&Array.isArray(proyek.scenes)){scenes=proyek.scenes.map(x=>{const r=rapikan(x);if(x.lama)r.lama=x.lama;return r});samakan(scenes,proyek.topik||'');muat().then(()=>{if(secs[1].classList.contains('on'))papan()});$('topic').value=proyek.naskahSendiri?'':proyek.topik||'';$('cap').value=proyek.caption||''}
 muatSuara();
 
 </script></body></html>
