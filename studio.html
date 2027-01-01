@@ -347,12 +347,14 @@ function cahaya(b,u,dt,t){const g=c.createRadialGradient(360,610,240,360,640,860
 if(b=='ancang'){c.fillStyle='rgba(8,10,28,'+.18*halus(u*2)+')';c.fillRect(0,0,720,1280)}
 if(b=='puncak'&&dt<.35){c.fillStyle='rgba(255,244,214,'+.6*(1-dt/.35)+')';c.fillRect(0,0,720,1280)}
 for(let i=0;i<7;i++){const x=((i*173+t*(46+i*7))%900)-90,y=180+(i*211)%900+Math.sin(t+i)*30;c.fillStyle='rgba(255,236,190,.09)';c.beginPath();c.arc(x,y,24+i%3*18,0,7);c.fill()}}
-function adegan(s,i,TL,t){const u=Math.max(0,Math.min(1,(t-s.t0)/s.d)),dt=t-s.t0,n=TL.list.length;G.u=u;G.i=i;G.dt=dt;G.beat2=beat(s,i,n);
+function tanpaGambar(s,daftar){if(s.tipe!='zoom'||lukisan.get(s.svg))return s;const lain=daftar.find(x=>x.tipe=='cerita'&&x.tokoh.length),asal=lain?lain.tokoh[0]:{pemeran:'raka',siapa:'pria',tampil:PEMERAN.raka.tampil};
+return{...s,tipe:'cerita',properti:[],dialog:[],bidik:'sedang',tokoh:[{...asal,aksi:'bicara',aksi2:'',jalan:'',gerak:'diam',ucap:'',ekspresi:tebakEkspresi(s.text,'bicara'),ekspresi2:''}]}}
+function adegan(s,i,TL,t){s=tanpaGambar(s,TL.list);const u=Math.max(0,Math.min(1,(t-s.t0)/s.d)),dt=t-s.t0,n=TL.list.length;G.u=u;G.i=i;G.dt=dt;G.beat2=beat(s,i,n);
 let lw=-9;(s.wt||[]).forEach(w=>{if(w[0]<=t)lw=w[0]});G.beat=Math.exp(-Math.max(0,t-lw)*7);
 if(TL.v){const k=Math.floor(t/.02),e=TL.v.env;G.amp=Math.min(1,((e[k]||0)+(e[k-1]||0)+(e[k+1]||0))/3/TL.v.puncak)}else G.amp=(s.wt||[]).some(w=>t>=w[0]&&t<w[1])?.35+.35*Math.abs(Math.sin(t*13)):0;
 c.save();if(s.tipe=='cerita'){kamera(i,u,t,'',s.cam);gCerita(s,t,u)}else{dasar(t,i);kamera(i,u,t,'',s.cam);({proses:gProses,banding:gBanding,angka:gAngka,waktu:gWaktu,zoom:gZoom})[s.tipe](s,t,u)}
 if(s.tipe!='cerita')kilau(s,t,u);if(i==n-1&&!['sedih','takut'].includes(rasa(s))&&!s.tokoh.some(q=>['sedih','menangis','menyesal','takut'].includes(q.ekspresi2||q.ekspresi)))pesta(t);c.restore();if(s.tipe!='cerita'){cahaya(G.beat2,u,dt,t);film(t)}
-const k=t==0?1:back(Math.min(1,dt/.5));c.save();c.translate(360,82-(1-k)*200);c.rotate((1-k)*-.08);box(-230,-30,460,60,30,'rgba(255,255,255,.93)');tulis(s.head,0,0,30,'#141519',420,1);c.restore();
+c.save();c.translate(360,82);box(-230,-30,460,60,30,'rgba(255,255,255,.93)');tulis(s.head,0,0,30,'#141519',420,1);c.restore();
 c.textBaseline='middle';c.textAlign='center';subs(s,t,s.tipe=='cerita'?285:1010);transisi(i,dt);box(0,1268,720*t/TL.dur,12,0,'#e8743b')}
 function draw(t){c.textAlign='center';c.textBaseline='middle';if(!scenes.length){c.fillStyle='#141519';c.fillRect(0,0,720,1280);tulis('Belum ada video',360,640,40,'#fff',600);return}
 const TL=timeline(),s=TL.list.find(x=>t<x.t0+x.d)||TL.list[TL.list.length-1];adegan(s,TL.list.indexOf(s),TL,t)}
@@ -760,23 +762,10 @@ const jenisKata=q=>Object.keys(KATA).find(k=>KATA[k].test(q))||'';
 function waktuKata(s,re){const w=s.text.split(/\s+/).filter(Boolean),i=w.findIndex(q=>re.test(q));return i<0||!s.wt||!s.wt[i]?-1:s.wt[i][0]}
 function subs(s,t,Y){const w=s.text.split(/\s+/).filter(Boolean);if(!w.length||!s.wt)return;let cur=0;while(cur<w.length-1&&t>=(s.wt[cur+1]||[1e9])[0])cur++;
 const grup=[];let g=[];w.forEach((q,i)=>{g.push(i);if(g.length>=5||/[.,!?:;]$/.test(q)&&g.length>=3){grup.push(g);g=[]}});if(g.length)grup.push(g);const part=grup.find(x=>x.includes(cur));
-c.textBaseline='middle';c.textAlign='center';c.font='900 56px system-ui';const baris=[[]];let lebar=0;
-part.forEach(i=>{const j=jenisKata(w[i]),lbr=c.measureText(w[i]).width,pakai_=lbr*(j?1.3:1);if(baris[baris.length-1].length&&(j||baris[baris.length-1].some(q=>q.j)||lebar+pakai_>610)){baris.push([]);lebar=0}baris[baris.length-1].push({i,j,q:w[i],w:lbr});lebar+=pakai_+18});
-const tinggi=baris.map(b=>b.some(q=>q.j)?104:74);let y=Y-tinggi.reduce((a,b)=>a+b,0)/2;
-baris.forEach((b,n)=>{const tot=b.reduce((a,q)=>a+q.w,0)+18*(b.length-1);y+=tinggi[n]/2;let x=360-tot/2;
-for(const q of b){const cx=x+q.w/2;x+=q.w+18;const mulai=(s.wt[q.i]||[s.t0])[0],umur=t-mulai;if(umur<0)continue;const p=Math.min(1,umur/.28),kecil=Math.min(q.j?1.6:1,610/q.w),warna=q.j?WARNA_KATA[q.j]:q.i==cur?'#ffe93b':'#fff';
-c.save();c.translate(cx,y);c.font='900 56px system-ui';c.lineJoin='round';
-const tulisK=(isi,dx,dy)=>{c.textAlign='center';c.lineWidth=12;c.strokeStyle='#10132b';c.strokeText(isi,dx,dy);c.fillStyle=warna;c.fillText(isi,dx,dy)};
-const huruf=fn=>{let px=-q.w/2;[...q.q].forEach((h,m)=>{const lh=c.measureText(h).width;fn(h,px+lh/2,m);px+=lh})};
-if(q.j=='ledak'){if(umur<1.3){const z=umur<.22?.4+back(umur/.22)*kecil*.9:kecil,gt=Math.max(0,1-umur/1.1);c.translate(Math.sin(t*90)*15*gt,Math.cos(t*77)*11*gt);c.scale(z,z);tulisK(q.q,0,0)}else{const e=Math.min(1,(umur-1.3)/.6);c.globalAlpha=1-e;c.scale(kecil,kecil);huruf((h,px,m)=>{const a=m-(q.q.length-1)/2;c.save();c.translate(px+a*e*80,e*e*220+Math.sin(m*7)*e*100);c.rotate(a*e*1.2);tulisK(h,0,0);c.restore()})}}
-else if(q.j=='takut'){c.scale(kecil*back(p),kecil*back(p));huruf((h,px,m)=>tulisK(h,px+Math.sin(t*47+m*3)*3.5,Math.cos(t*53+m*5)*5))}
-else if(q.j=='sedih'){c.globalAlpha=Math.min(1,umur/.8);c.translate(0,-55*(1-Math.min(1,umur/1.2)));c.scale(kecil*.95,kecil*.95);huruf((h,px,m)=>tulisK(h,px,Math.max(0,umur-.9)*(m%3)*5))}
-else if(q.j=='tawa'){c.scale(kecil*back(p),kecil*back(p));huruf((h,px,m)=>tulisK(h,px,-Math.abs(Math.sin(t*7+m*.6))*11))}
-else if(q.j=='cepat'){c.translate(-520*Math.pow(1-p,3),0);c.transform(1,0,-.22,1,0,0);c.scale(kecil,kecil);for(let m=0;m<3;m++)ln(-q.w/2-18-m*9,-18+m*18,-q.w/2-62,-18+m*18,warna,6);tulisK(q.q,0,0)}
-else if(q.j=='sunyi'){c.globalAlpha=.8*Math.min(1,umur/1);c.scale(kecil*.8,kecil*.8);huruf((h,px,m)=>tulisK(h,px*1.14,Math.sin(t*2+m*.5)*4))}
-else{c.globalAlpha=p;c.translate(0,(1-back(p))*34);if(q.i==cur){const z=1+.1*Math.max(0,1-umur/.25);c.scale(z,z)}tulisK(q.q,0,0)}
-c.restore()}
-y+=tinggi[n]/2});c.textAlign='center'}
+/* teks diam: tanpa gerak, hanya kata yang sedang dibaca diberi warna kuning */
+c.save();c.textBaseline='middle';c.textAlign='left';c.font='800 44px system-ui';c.lineJoin='round';c.lineWidth=9;c.strokeStyle='#10132b';
+const baris=[[]];let lebar=0;part.forEach(i=>{const l=c.measureText(w[i]).width;if(baris[baris.length-1].length&&lebar+l>620){baris.push([]);lebar=0}baris[baris.length-1].push({i,l});lebar+=l+14});
+baris.forEach((b,n)=>{let x=360-(b.reduce((a,q)=>a+q.l,0)+14*(b.length-1))/2;const y=Y+(n-(baris.length-1)/2)*58;for(const q of b){c.strokeText(w[q.i],x,y);c.fillStyle=q.i==cur?'#ffe93b':'#fff';c.fillText(w[q.i],x,y);x+=q.l+14}});c.restore()}
 
 /* ===== V3: efek suara mengikuti narasi ===== */
 function efekSuara(TL,a,mulai,nada,bunyi,fx){
